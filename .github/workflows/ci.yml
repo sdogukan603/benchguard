@@ -1,0 +1,73 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lint:
+    name: Ruff checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ruff==0.11.13
+      - run: python -m ruff check --isolated --target-version py312 --select E4,E7,E9,F src tests .github/scripts
+      - run: python -m ruff format --isolated --target-version py312 --check src tests .github/scripts
+  source-checks:
+    name: Source checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python .github/scripts/source_checks.py
+  wheel-tests:
+    name: Wheel tests (${{ matrix.os }}, Python 3.12)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Build and test installed wheel
+        env:
+          BENCHGUARD_REPORT: ${{ runner.temp }}/benchguard-results.xml
+          BENCHGUARD_COVERAGE: ${{ matrix.os == 'ubuntu-24.04' && '1' || '0' }}
+          BENCHGUARD_COVERAGE_REPORT: ${{ runner.temp }}/benchguard-coverage.json
+        run: python .github/scripts/wheel_tests.py
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-report-${{ matrix.os }}-python312
+          path: ${{ runner.temp }}/benchguard-results.xml
+          if-no-files-found: warn
+
+      - name: Upload coverage reports
+        if: always() && matrix.os == 'ubuntu-24.04'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coverage-report-python312
+          path: |
+            ${{ runner.temp }}/benchguard-coverage.json
+            ${{ runner.temp }}/benchguard-coverage.xml
+          if-no-files-found: warn
