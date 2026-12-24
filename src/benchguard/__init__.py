@@ -1,0 +1,1 @@
+"""BenchGuard package."""
