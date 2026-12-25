@@ -1,0 +1,33 @@
+name: macOS Compatibility
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-wheel-tests:
+    name: Optional macOS wheel tests (Python 3.12)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Build and test installed wheel
+        env:
+          BENCHGUARD_REPORT: ${{ runner.temp }}/benchguard-results.xml
+          BENCHGUARD_COVERAGE: '0'
+          BENCHGUARD_COVERAGE_REPORT: ${{ runner.temp }}/benchguard-coverage.json
+        run: python .github/scripts/wheel_tests.py
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-report-macos-latest-python312
+          path: ${{ runner.temp }}/benchguard-results.xml
+          if-no-files-found: warn
